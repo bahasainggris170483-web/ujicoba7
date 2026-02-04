@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ujian Interaktif T2 - Monitoring Detail</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js" type="module"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js" type="module"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js" type="module"></script>
+</head>
+<body class="bg-slate-100 font-sans min-h-screen">
+
+<div id="app" class="max-w-5xl mx-auto py-8 px-4">
+    <!-- Login Screen -->
+    <div id="login-screen" class="bg-white p-8 rounded-2xl shadow-xl text-center border-t-8 border-indigo-600">
+        <div class="mb-4 text-5xl">📝</div>
+        <h1 class="text-3xl font-black text-gray-800 mb-2">Sistem Ujian T2</h1>
+        <p class="text-gray-500 mb-8 italic">Mode: Pelaporan Detail & Monitoring Realtime</p>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <button onclick="showLogin('student')" class="group bg-white border-2 border-indigo-500 hover:bg-indigo-500 hover:text-white text-indigo-600 py-6 px-6 rounded-2xl font-bold transition-all duration-300 shadow-sm hover:shadow-lg">
+                <span class="block text-2xl mb-1">👨‍🎓</span>
+                MASUK SEBAGAI SISWA
+            </button>
+            <button onclick="showLogin('teacher')" class="group bg-white border-2 border-emerald-500 hover:bg-emerald-500 hover:text-white text-emerald-600 py-6 px-6 rounded-2xl font-bold transition-all duration-300 shadow-sm hover:shadow-lg">
+                <span class="block text-2xl mb-1">👨‍🏫</span>
+                MASUK SEBAGAI GURU
+            </button>
+        </div>
+
+        <div id="student-form" class="hidden mt-8 border-t pt-6 text-left animate-fade-in">
+            <input type="text" id="student-name" placeholder="Nama Lengkap Siswa" class="w-full mb-4 p-4 border-2 rounded-xl focus:border-indigo-500 outline-none transition">
+            <input type="text" id="student-class" placeholder="Kelas (Contoh: VIII-B)" class="w-full mb-6 p-4 border-2 rounded-xl focus:border-indigo-500 outline-none transition">
+            <button onclick="startExam()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-4 rounded-xl font-black text-lg shadow-lg active:scale-95 transition">MULAI KERJAKAN</button>
+        </div>
+
+        <div id="teacher-form" class="hidden mt-8 border-t pt-6 text-left animate-fade-in">
+            <input type="password" id="teacher-code" placeholder="Kode Keamanan Guru (FLO)" class="w-full mb-4 p-4 border-2 rounded-xl focus:border-emerald-500 outline-none transition">
+            <button onclick="loginTeacher()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-4 rounded-xl font-black text-lg shadow-lg active:scale-95 transition">LIHAT REKAP NILAI</button>
+        </div>
+    </div>
+
+    <!-- Exam Screen -->
+    <div id="exam-screen" class="hidden">
+        <div class="bg-white p-4 rounded-t-2xl shadow-md flex justify-between items-center border-b-4 border-indigo-600">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-lg font-bold" id="question-number-display">01</div>
+                <div>
+                    <span id="display-name" class="font-bold text-gray-800 block leading-none">Nama</span>
+                    <span id="display-class" class="text-xs text-gray-500 uppercase tracking-widest">Kelas</span>
+                </div>
+            </div>
+            <div class="flex items-center bg-rose-50 px-4 py-2 rounded-xl border border-rose-200">
+                <span class="text-rose-600 font-mono font-bold text-xl" id="timer">30:00</span>
+            </div>
+        </div>
+        
+        <div class="bg-white p-6 md:p-10 shadow-md min-h-[400px]">
+            <div id="question-container"></div>
+        </div>
+
+        <div class="bg-gray-50 p-6 rounded-b-2xl shadow-md flex justify-between items-center mt-1">
+            <button id="prev-btn" onclick="prevQuestion()" class="bg-white border-2 border-gray-300 text-gray-600 px-6 py-2 rounded-xl font-bold hover:bg-gray-100 disabled:opacity-30 transition">KEMBALI</button>
+            <button id="next-btn" onclick="nextQuestion()" class="bg-indigo-600 text-white px-8 py-2 rounded-xl font-bold hover:bg-indigo-700 shadow-md transition">LANJUT</button>
+            <button id="submit-btn" onclick="finishExam()" class="hidden bg-rose-600 text-white px-8 py-2 rounded-xl font-bold hover:bg-rose-700 shadow-md animate-pulse transition">KIRIM JAWABAN</button>
+        </div>
+    </div>
+
+    <!-- Result Screen -->
+    <div id="result-screen" class="hidden bg-white p-10 rounded-2xl shadow-lg text-center animate-fade-in">
+        <div class="text-6xl mb-4">🎉</div>
+        <h2 class="text-3xl font-black text-gray-800 mb-2">Jawaban Terkirim!</h2>
+        <p class="text-gray-500 mb-8">Guru Anda sekarang dapat melihat detail pengerjaan Anda.</p>
+        <div class="text-5xl font-black text-indigo-600 mb-10" id="final-score">0</div>
+        <button onclick="location.reload()" class="w-full bg-gray-800 text-white py-4 rounded-xl font-bold hover:bg-black transition">Tutup Aplikasi</button>
+    </div>
+
+    <!-- Teacher Dashboard -->
+    <div id="teacher-dashboard" class="hidden">
+        <div class="bg-white p-8 rounded-2xl shadow-lg mb-6">
+            <div class="flex justify-between items-center mb-8 border-b pb-4">
+                <h2 class="text-2xl font-black text-gray-800">📊 Rekap Nilai Siswa (T2)</h2>
+                <button onclick="location.reload()" class="bg-rose-50 text-rose-600 px-4 py-2 rounded-lg font-bold border border-rose-200 hover:bg-rose-100">LOGOUT</button>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                <div class="bg-indigo-50 p-4 rounded-2xl border border-indigo-100">
+                    <p class="text-indigo-600 text-xs font-bold uppercase">Peserta</p>
+                    <p class="text-3xl font-black text-indigo-900" id="stat-total">0</p>
+                </div>
+                <div class="bg-emerald-50 p-4 rounded-2xl border border-emerald-100">
+                    <p class="text-emerald-600 text-xs font-bold uppercase">Rata-rata</p>
+                    <p class="text-3xl font-black text-emerald-900" id="stat-avg">0</p>
+                </div>
+                <div class="bg-amber-50 p-4 rounded-2xl border border-amber-100">
+                    <p class="text-amber-600 text-xs font-bold uppercase">Tertinggi</p>
+                    <p class="text-3xl font-black text-amber-900" id="stat-max">0</p>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-xl border border-gray-100">
+                <table class="w-full text-left">
+                    <thead class="bg-gray-50 text-gray-500 text-xs font-bold uppercase">
+                        <tr>
+                            <th class="p-4 border-b">Nama Siswa</th>
+                            <th class="p-4 border-b text-center">Kelas</th>
+                            <th class="p-4 border-b text-center">Skor</th>
+                            <th class="p-4 border-b text-center">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="results-table-body" class="divide-y divide-gray-100"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detail Modal (Guru Only) -->
+    <div id="detail-modal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-3xl max-h-[90vh] rounded-3xl overflow-hidden shadow-2xl flex flex-col">
+            <div class="p-6 bg-indigo-600 text-white flex justify-between items-center">
+                <div>
+                    <h3 id="modal-title" class="text-xl font-bold">Detail Jawaban Siswa</h3>
+                    <p id="modal-subtitle" class="text-indigo-100 text-sm italic"></p>
+                </div>
+                <button onclick="closeModal()" class="text-3xl hover:scale-110 transition">&times;</button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1 bg-slate-50" id="modal-content"></div>
+            <div class="p-4 border-t bg-white flex justify-end">
+                <button onclick="closeModal()" class="bg-gray-100 text-gray-600 px-8 py-2 rounded-xl font-bold hover:bg-gray-200 transition">TUTUP</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getFirestore, collection, addDoc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+    // Firebase Init
+    const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{"apiKey": "", "projectId": "test-project"}');
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-t2-app';
+
+    // App State
+    let currentUser = null;
+    let currentQuestionIdx = 0;
+    let userAnswers = {};
+    let examTimer = 1800; // 30 menit
+    let timerInterval;
+
+    // DATA SOAL LENGKAP DARI DOKUMEN (20 SOAL)
+    const questions = [
+        {
+            type: "text",
+            content: "Andre: 'Woah... I'm so full. That was a delicious lunch.'\nMonita: 'Yeah, me too. I can't eat another bite. Let’s get back to our class now.'\nAndre: 'Okay. Oh, wait! Don't forget, let’s put our trash in the trash can first.'\nMonita: 'You’re right. Look, here is a trash can over there!'",
+            question: "Why do Andre and Monita want to go back to their class?",
+            options: ["Because they are hungry", "Because they are full after having lunch", "Because the bell is ringing", "Because they have a test"],
+            answer: 1
+        },
+        {
+            question: "What does Andre remind Monita to do before leaving?",
+            options: ["To buy more snacks", "To wash their hands", "To put their trash in the trash can", "To clean the table"],
+            answer: 2
+        },
+        {
+            question: "What is the condition of the trash can at the canteen?",
+            options: ["It is empty and clean", "It is broken", "It is missing", "It is full already and the trash is everywhere"],
+            answer: 3
+        },
+        {
+            question: "What kind of waste makes the trash bin full?",
+            options: ["Paper and books", "Plastic waste from snack wrappers and straws", "Leftover food and rice", "Leaves and branches"],
+            answer: 1
+        },
+        {
+            question: "According to Monita, what should we do about plastic use?",
+            options: ["We should buy more plastic", "We should reduce the use of plastic", "We should throw plastic in the river", "We should burn the plastic"],
+            answer: 1
+        },
+        {
+            question: "What will Andre and Monita do next time to reduce waste?",
+            options: ["They will bring their own containers", "They will stop eating at the canteen", "They will bring more plastic bags", "They will ask the teacher for help"],
+            answer: 0
+        },
+        {
+            question: "What does the phrase 'Good idea, Andre!' mean?",
+            options: ["Monita disagrees with Andre", "Monita is confused", "Monita agrees with Andre’s suggestion", "Monita has a better idea"],
+            answer: 2
+        },
+        {
+            type: "text",
+            content: "Galang: 'Hey Pipit! What are you doing at the faucet?'\nPipit: 'I'm washing my hands. Do you know how to wash your hands properly?'\nGalang: 'First, apply hand soap. After that, rub your hands together for 20 seconds. Then, rinse with clean water. Don't forget to turn off the faucet while rubbing your hands to save water.'\nPipit: 'Oh, I see. I always keep the water running. Thank you, Galang.'",
+            question: "What is Pipit doing when Galang approaches her?",
+            options: ["She is drinking water", "She is washing her hands", "She is cleaning the faucet", "She is playing with water"],
+            answer: 1
+        },
+        {
+            question: "Why does Galang talk to Pipit?",
+            options: ["To ask for soap", "To tell her to hurry up", "To teach her how to wash hands properly and save water", "To ask her to go to class"],
+            answer: 2
+        },
+        {
+            question: "What is the first step in washing hands according to Galang?",
+            options: ["Rinse with water", "Rub hands together", "Apply hand soap", "Dry hands with a towel"],
+            answer: 2
+        },
+        {
+            question: "What mistake does Pipit make while washing her hands?",
+            options: ["She does not use soap", "She washes her hands for too long", "She leaves the faucet running while rubbing her hands", "She does not use a towel"],
+            answer: 2
+        },
+        {
+            question: "According to Galang, why should we turn off the faucet?",
+            options: ["To make hands cleaner", "To save water and prevent wasting it", "To make more foam", "Because the water is dirty"],
+            answer: 1
+        },
+        {
+            question: "How long should we rub hands with soap according to Galang?",
+            options: ["5 seconds", "10 seconds", "20 seconds", "1 minute"],
+            answer: 2
+        },
+        {
+            question: "What is Pipit’s promise for the next time?",
+            options: ["Use more soap", "Turn off the faucet when rubbing hands", "Wash hands in the river", "Not wash hands anymore"],
+            answer: 1
+        },
+        {
+            question: "From now on, I ________ the faucet off when I rub my hands with soap.",
+            options: ["will turn", "will leaving", "will throwing", "will wasting"],
+            answer: 0
+        },
+        {
+            question: "Next time, we ________ our own containers to the canteen.",
+            options: ["will buying", "will brings", "will bring", "will brought"],
+            answer: 2
+        },
+        {
+            question: "After learning from Galang, Pipit ________ her hands properly now.",
+            options: ["will wash", "will washing", "will washes", "will washed"],
+            answer: 0
+        },
+        {
+            question: "The students ________ more about the environment tomorrow.",
+            options: ["will learn", "will learns", "will learning", "will learned"],
+            answer: 0
+        },
+        {
+            question: "The trash can ________ empty after we clean it.",
+            options: ["will be", "will is", "will are", "will been"],
+            answer: 0
+        },
+        {
+            question: "I ________ plastic waste in the trash bin starting today.",
+            options: ["will puts", "will putting", "will put", "will be put"],
+            answer: 2
+        }
+    ];
+
+    const ensureAuth = async () => {
+        if (auth.currentUser) return auth.currentUser;
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+            await signInAnonymously(auth);
+        }
+        return auth.currentUser;
+    };
+
+    window.showLogin = (role) => {
+        document.getElementById('student-form').classList.add('hidden');
+        document.getElementById('teacher-form').classList.add('hidden');
+        document.getElementById(`${role}-form`).classList.remove('hidden');
+    };
+
+    window.loginTeacher = async () => {
+        const code = document.getElementById('teacher-code').value;
+        if (code === "FLO") {
+            await ensureAuth();
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('teacher-dashboard').classList.remove('hidden');
+            loadTeacherResults();
+        } else { alert("Kode Akses Salah!"); }
+    };
+
+    window.startExam = async () => {
+        const name = document.getElementById('student-name').value;
+        const className = document.getElementById('student-class').value;
+        if (!name || !className) return alert("Isi nama & kelas!");
+
+        await ensureAuth();
+        currentUser = { name, className };
+        document.getElementById('display-name').innerText = name;
+        document.getElementById('display-class').innerText = className;
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('exam-screen').classList.remove('hidden');
+        
+        renderQuestion();
+        timerInterval = setInterval(() => {
+            examTimer--;
+            let mins = Math.floor(examTimer / 60);
+            let secs = examTimer % 60;
+            document.getElementById('timer').innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+            if (examTimer <= 0) finishExam();
+        }, 1000);
+    };
+
+    function renderQuestion() {
+        const q = questions[currentQuestionIdx];
+        document.getElementById('question-number-display').innerText = (currentQuestionIdx + 1).toString().padStart(2, '0');
+        
+        let html = `
+            ${q.content ? `<div class="bg-indigo-50 p-4 rounded-xl mb-6 italic text-gray-700 whitespace-pre-line border-l-4 border-indigo-400 font-mono text-sm leading-relaxed">${q.content}</div>` : ''}
+            <h3 class="text-xl font-bold text-gray-800 mb-8 leading-snug">${q.question}</h3>
+            <div class="grid grid-cols-1 gap-4">
+        `;
+
+        q.options.forEach((opt, idx) => {
+            const isSelected = userAnswers[currentQuestionIdx] === idx;
+            html += `
+                <div onclick="selectOption(${idx})" class="group p-5 border-2 rounded-2xl cursor-pointer transition-all ${isSelected ? 'border-indigo-600 bg-indigo-50 ring-4 ring-indigo-50' : 'border-gray-200 hover:border-indigo-300'}">
+                    <span class="inline-block w-8 h-8 rounded-lg border-2 flex items-center justify-center mr-4 float-left font-black ${isSelected ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-gray-100 text-gray-400'}">
+                        ${String.fromCharCode(65 + idx)}
+                    </span>
+                    <span class="text-lg ${isSelected ? 'font-bold text-indigo-800' : 'text-gray-700'}">${opt}</span>
+                </div>
+            `;
+        });
+
+        document.getElementById('question-container').innerHTML = html;
+        document.getElementById('prev-btn').disabled = currentQuestionIdx === 0;
+        
+        const isLast = currentQuestionIdx === questions.length - 1;
+        document.getElementById('next-btn').classList.toggle('hidden', isLast);
+        document.getElementById('submit-btn').classList.toggle('hidden', !isLast);
+    }
+
+    window.selectOption = (idx) => { userAnswers[currentQuestionIdx] = idx; renderQuestion(); };
+    window.nextQuestion = () => { if (currentQuestionIdx < questions.length - 1) { currentQuestionIdx++; renderQuestion(); } };
+    window.prevQuestion = () => { if (currentQuestionIdx > 0) { currentQuestionIdx--; renderQuestion(); } };
+
+    window.finishExam = async () => {
+        if (!confirm("Kirim jawaban sekarang?")) return;
+        clearInterval(timerInterval);
+        
+        let correctCount = 0;
+        const detailLogs = questions.map((q, idx) => {
+            const isCorrect = userAnswers[idx] === q.answer;
+            if (isCorrect) correctCount++;
+            return {
+                qIdx: idx,
+                qText: q.question,
+                userAnswer: userAnswers[idx] !== undefined ? q.options[userAnswers[idx]] : "Tidak Dijawab",
+                correctAnswer: q.options[q.answer],
+                isCorrect: isCorrect
+            };
+        });
+
+        const score = Math.round((correctCount / questions.length) * 100);
+        
+        try {
+            await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'scores'), {
+                name: currentUser.name,
+                class: currentUser.className,
+                score: score,
+                correct: correctCount,
+                total: questions.length,
+                details: detailLogs,
+                timestamp: new Date().toISOString()
+            });
+            document.getElementById('exam-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+            document.getElementById('final-score').innerText = score;
+        } catch (e) { alert("Error menyimpan data!"); }
+    };
+
+    let globalScores = [];
+    function loadTeacherResults() {
+        const q = query(collection(db, 'artifacts', appId, 'public', 'data', 'scores'), orderBy('timestamp', 'desc'));
+        onSnapshot(q, (snapshot) => {
+            const table = document.getElementById('results-table-body');
+            table.innerHTML = '';
+            globalScores = [];
+            let totalS = 0, maxS = 0;
+
+            snapshot.forEach((doc) => {
+                const data = { id: doc.id, ...doc.data() };
+                globalScores.push(data);
+                totalS += data.score;
+                if (data.score > maxS) maxS = data.score;
+
+                table.innerHTML += `
+                    <tr class="group hover:bg-slate-50 transition">
+                        <td class="p-4">
+                            <p class="font-bold text-gray-800">${data.name}</p>
+                            <p class="text-[10px] text-gray-400 font-mono">${new Date(data.timestamp).toLocaleString()}</p>
+                        </td>
+                        <td class="p-4 text-center"><span class="bg-slate-100 px-3 py-1 rounded-full text-xs font-bold">${data.class}</span></td>
+                        <td class="p-4 text-center font-black ${data.score >= 70 ? 'text-emerald-600' : 'text-rose-600'}">${data.score}</td>
+                        <td class="p-4 text-center">
+                            <button onclick="viewDetail('${doc.id}')" class="bg-indigo-50 text-indigo-600 px-4 py-1.5 rounded-lg text-xs font-bold hover:bg-indigo-600 hover:text-white transition shadow-sm">DETAIL JAWABAN</button>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            document.getElementById('stat-total').innerText = snapshot.size;
+            document.getElementById('stat-avg').innerText = snapshot.size > 0 ? Math.round(totalS / snapshot.size) : 0;
+            document.getElementById('stat-max').innerText = maxS;
+        });
+    }
+
+    window.viewDetail = (id) => {
+        const data = globalScores.find(s => s.id === id);
+        if (!data) return;
+
+        document.getElementById('modal-title').innerText = data.name;
+        document.getElementById('modal-subtitle').innerText = `${data.class} • Skor: ${data.score} • Benar: ${data.correct}/${data.total}`;
+        
+        let detailHtml = '<div class="space-y-4">';
+        data.details.forEach((det, i) => {
+            detailHtml += `
+                <div class="bg-white p-4 rounded-2xl border-l-8 ${det.isCorrect ? 'border-emerald-500 shadow-emerald-50' : 'border-rose-500 shadow-rose-50'} shadow-md">
+                    <p class="text-xs font-bold text-gray-400 mb-1 uppercase tracking-tighter">Soal ${i+1}</p>
+                    <p class="font-bold text-gray-800 mb-3 leading-snug">${det.qText}</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
+                        <div class="p-3 rounded-lg bg-slate-50 border">
+                            <span class="text-gray-500 block text-[10px] font-bold uppercase mb-1">Pilihan Siswa:</span>
+                            <span class="${det.isCorrect ? 'text-emerald-700 font-black' : 'text-rose-700 font-black'}">${det.userAnswer}</span>
+                        </div>
+                        <div class="p-3 rounded-lg bg-indigo-50 border border-indigo-100">
+                            <span class="text-indigo-400 block text-[10px] font-bold uppercase mb-1">Kunci Jawaban:</span>
+                            <span class="text-indigo-900 font-black">${det.correctAnswer}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        detailHtml += '</div>';
+
+        document.getElementById('modal-content').innerHTML = detailHtml;
+        document.getElementById('detail-modal').classList.remove('hidden');
+    };
+
+    window.closeModal = () => document.getElementById('detail-modal').classList.add('hidden');
+
+</script>
+
+<style>
+    @keyframes fade-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-fade-in { animation: fade-in 0.4s ease-out forwards; }
+</style>
+</body>
+</html>
